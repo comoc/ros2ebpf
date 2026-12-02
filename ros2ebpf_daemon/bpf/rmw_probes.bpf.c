@@ -126,16 +126,51 @@ struct {
 const volatile __u64 pidns_dev = 0;
 const volatile __u64 pidns_ino = 0;
 
-/* tgid (<< 32) | tid in the daemon's pid namespace, or 0 for a task outside it (the daemon
- * cannot see it in /proc, so it is not counted). */
+/* The kernel's limit on nested pid namespaces (include/linux/pid_namespace.h). */
+#define MAX_PID_NS_LEVEL 32
+
+/* Number of `pid` in the daemon's pid namespace, 0 if it has none there. A task has one number in
+ * its own namespace and one in each ancestor; numbers[] lists them from the root (0) to the
+ * task's own namespace (level). Namespace inodes are unique on nsfs, so the inode is enough. */
+static __always_inline __u32 pid_nr_in_daemon_ns(const struct pid *pid)
+{
+    unsigned int level = BPF_CORE_READ(pid, level);
+
+    for (unsigned int i = 0; i <= MAX_PID_NS_LEVEL; i++) {
+        if (i > level)
+            break;
+        /* explicit stride: the element size is the running kernel's */
+        const struct upid *u = (const void *)pid + bpf_core_field_offset(pid->numbers) +
+                               i * bpf_core_type_size(struct upid);
+        if (BPF_CORE_READ(u, ns, ns.inum) == pidns_ino)
+            return BPF_CORE_READ(u, nr);
+    }
+    return 0;
+}
+
+/* Slow path of cur_pid_tgid(): the task is not itself in the daemon's namespace. It is in a
+ * descendant (a container or pod, seen from a daemon in the host's), or outside (0). */
+static __noinline __u64 cur_pid_tgid_descendant(void)
+{
+    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    __u32 tgid = pid_nr_in_daemon_ns(BPF_CORE_READ(task, group_leader, thread_pid));
+
+    if (!tgid)
+        return 0;
+    return ((__u64)tgid << 32) | pid_nr_in_daemon_ns(BPF_CORE_READ(task, thread_pid));
+}
+
+/* tgid (<< 32) | tid in the daemon's pid namespace, or 0 for a task that is neither in it nor in
+ * one of its descendants (the daemon cannot see it in /proc, so it is not counted).
+ * bpf_get_ns_current_pid_tgid() only succeeds for a task whose own namespace is the daemon's. */
 static __always_inline __u64 cur_pid_tgid(void)
 {
     if (!pidns_ino)
         return bpf_get_current_pid_tgid();
     struct bpf_pidns_info ns = {};
-    if (bpf_get_ns_current_pid_tgid(pidns_dev, pidns_ino, &ns, sizeof(ns)) != 0)
-        return 0;
-    return ((__u64)ns.tgid << 32) | ns.pid;
+    if (bpf_get_ns_current_pid_tgid(pidns_dev, pidns_ino, &ns, sizeof(ns)) == 0)
+        return ((__u64)ns.tgid << 32) | ns.pid;
+    return cur_pid_tgid_descendant();
 }
 
 static __always_inline __u32 cur_pid(void)

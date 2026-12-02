@@ -151,8 +151,9 @@ class DoctorVerb(VerbExtension):
         else:
             rep('PASS' if ns else 'WARN', 'pid namespace',
                 'initial' if ns else 'not the initial pid namespace: ros2ebpfd counts the processes of its own '
-                'pid namespace only; in a container, run it with --pid host (hostPID: true) to cover the host '
-                'and the other containers (a WSL2 distro or a kind node is a nested namespace itself: fine)')
+                'pid namespace and its descendants only; in a container, run it with --pid host (hostPID: true) to '
+                'cover the host and its containers (expected in a WSL2 distro or a kind node, which are nested '
+                'namespaces: processes outside the distro or node are not counted)')
 
         caps = effective_caps()
         if os.geteuid() == 0 or caps & (1 << CAP_SYS_ADMIN):

@@ -16,7 +16,7 @@ jobs:
     container:
       image: tomoyafujita/ros2dev:rolling
       # privileged: bpffs mount + BPF program load. pid=host: the daemon counts the processes of its
-      # pid namespace, the host's here (same requirement as a containerised deployment).
+      # pid namespace and its descendants, the host's here (same requirement as a containerised deployment).
       options: --privileged --pid=host
     steps:
       - name: Check out repository code
