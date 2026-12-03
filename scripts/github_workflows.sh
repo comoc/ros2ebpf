@@ -29,10 +29,13 @@
 #
 # The ros2dev image is amd64 only. On aarch64 (the arm64 CI job, on an arm64 runner) the script
 # runs in the official ros:<distro>-ros-base image instead, with ROS2EBPF_CI_ROSDEP=1 to install
-# the build dependencies with rosdep first; everything else is the same, on an aarch64 kernel:
+# the build dependencies with rosdep first; everything else is the same, on an aarch64 kernel.
+# --entrypoint "": the entrypoint of that image sources /opt/ros/<distro>/setup.bash, and the
+# source build would then sit on top of the released packages. GitHub Actions replaces the
+# entrypoint of a job container, so CI runs without it too:
 #
 #   docker run --rm --privileged --pid host -v "$PWD":/src:ro -w /src -e ROS2EBPF_CI_ROSDEP=1 \
-#     ros:rolling-ros-base ./scripts/github_workflows.sh
+#     --entrypoint "" ros:rolling-ros-base ./scripts/github_workflows.sh
 #
 # The interactive version of the same build, in the same container, is
 # the README demo (development container); docs/development.md has the rest.

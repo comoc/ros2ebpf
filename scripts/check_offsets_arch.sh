@@ -7,13 +7,14 @@
 #   usage: scripts/check_offsets_arch.sh [aarch64 | x86_64]     (default aarch64)
 #
 # Runs on the host, not in the development container: it needs docker, and binfmt/qemu for
-# a foreign architecture (docker/setup-qemu-action in CI, `docker run --privileged --rm
-# tonistiigi/binfmt --install arm64` elsewhere). CI runs it for aarch64 in a minute, next to the
-# arm64 job (the mainline source build on an aarch64 runner); the x86_64 rows are checked against
-# the mainline source build by scripts/github_workflows.sh.
+# a foreign architecture (`docker run --privileged --rm tonistiigi/binfmt --install arm64`).
 #
-# This checks the struct offsets only, against the released binaries of each distro: the BPF
-# programs are not loaded (qemu-user has no BPF).
+# A local tool, not a CI job: the rows of src/offsets.c follow mainline, and CI checks them
+# against the mainline source build (scripts/github_workflows.sh, on an x86_64 and on an aarch64
+# runner). The released binaries are one sync behind mainline, so after a layout change in
+# mainline this script reports a mismatch until the next sync.
+#
+# This checks the struct offsets only: the BPF programs are not loaded (qemu-user has no BPF).
 set -e
 ARCH=${1:-aarch64}
 case "$ARCH" in
